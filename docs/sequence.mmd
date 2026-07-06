@@ -1,0 +1,34 @@
+sequenceDiagram
+    participant User
+    participant UI as Browser UI
+    participant Tus as tus-js-client
+    participant Tusd as tusd Upload Server
+    participant API as File Management API
+    participant DB as Metadata Store
+    participant Filer as SeaweedFS Filer
+    participant SW as SeaweedFS
+
+    User->>UI: Select local file manually
+    UI->>Tus: Start upload(file)
+    Tus->>Tusd: POST /files/ create upload
+    Tusd->>API: pre-create hook with metadata
+    API->>DB: Insert status=uploading
+    API-->>Tusd: Allow + custom upload ID
+
+    Tus->>Tusd: PATCH chunk(s)
+    Note over Tus,Tusd: If interrupted, tus-js-client resumes via saved upload URL and HEAD offset
+    Tus->>Tusd: HEAD upload offset
+    Tus->>Tusd: PATCH remaining chunks
+
+    Tusd->>API: post-finish hook
+    API->>DB: Update status=processing
+    API->>Filer: Upload completed file
+    Filer->>SW: Store file permanently
+    API->>DB: Update status=uploaded
+
+    UI->>API: GET /api/files
+    API-->>UI: File metadata
+    UI->>API: GET /api/files/{id}/download
+    API->>Filer: Read file
+    Filer->>SW: Fetch chunks
+    API-->>UI: Download response

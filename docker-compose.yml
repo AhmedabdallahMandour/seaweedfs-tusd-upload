@@ -1,0 +1,78 @@
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs-resumable-poc
+    command: >
+      server
+      -ip=seaweedfs
+      -master.port=9333
+      -volume.port=8080
+      -volume.max=100
+      -dir=/data
+      -filer=true
+      -filer.port=8888
+      -s3=true
+      -s3.port=8333
+    ports:
+      - "9333:9333"
+      - "8080:8080"
+      - "8888:8888"
+      - "8333:8333"
+    volumes:
+      - seaweedfs_data:/data
+
+  api:
+    build: ./api
+    container_name: file-management-api-poc
+    environment:
+      PORT: 4000
+      SEAWEED_FILER_URL: http://seaweedfs:8888
+      SEAWEED_BASE_PATH: /erp-files
+      METADATA_FILE: /app/data/files.json
+      TUSD_DATA_DIR: /tusd-data
+      PUBLIC_API_URL: http://localhost:4000
+    ports:
+      - "4000:4000"
+    volumes:
+      - api_data:/app/data
+      - tusd_data:/tusd-data
+    depends_on:
+      - seaweedfs
+
+  tusd:
+    image: tusproject/tusd:latest
+    container_name: tusd-upload-service-poc
+    user: "0:0"
+    command:
+      - -host=0.0.0.0
+      - -port=1080
+      - -base-path=/files/
+      - -upload-dir=/tusd-data
+      - -behind-proxy
+      - -hooks-http=http://api:4000/internal/tusd/hooks
+      - -hooks-http-forward-headers=Authorization,X-User-Id,X-Organization-Id
+      - -hooks-enabled-events=pre-create,post-create,post-finish,post-terminate
+      - -verbose
+    ports:
+      - "1080:1080"
+    volumes:
+      - tusd_data:/tusd-data
+    depends_on:
+      - api
+
+  ui:
+    build: ./ui
+    container_name: resumable-upload-ui-poc
+    environment:
+      VITE_API_URL: http://localhost:4000
+      VITE_TUS_ENDPOINT: /files/
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+      - tusd
+
+volumes:
+  seaweedfs_data:
+  api_data:
+  tusd_data:

@@ -1,0 +1,20 @@
+flowchart TD
+    User[User selects file manually]
+    UI[Browser UI]
+    TusClient[tus-js-client]
+    Tusd[tusd Upload Server\nresumable upload layer]
+    API[File Management API\nmetadata + hooks + download]
+    DB[(files.json metadata store)]
+    Filer[SeaweedFS Filer API]
+    Seaweed[SeaweedFS Master + Volume]
+
+    User --> UI
+    UI --> TusClient
+    TusClient -->|POST/PATCH/HEAD chunks| Tusd
+    Tusd -->|pre-create/post-finish hooks| API
+    API --> DB
+    Tusd -->|temporary upload file| Tusd
+    API -->|move completed file| Filer
+    Filer --> Seaweed
+    UI -->|GET list/download/delete| API
+    API -->|download/delete| Filer
